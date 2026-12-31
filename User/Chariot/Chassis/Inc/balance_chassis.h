@@ -36,6 +36,9 @@ enum Enum_Chassis_Control_Type : uint8_t
   Chassis_Control_Type_JUMP_1,            //蹭上台阶
   Chassis_Control_Type_UNFLLOW,           //适用于无云台下的正常运动调试
   Chassis_Control_Type_RESERVE,           //倒地自启
+  //!! 只能追加在末尾：dvc_GraphicsSendTask.cpp 的 switch 用裸数字，
+  //   CAN 包 Chassis_To_Gimbal_Data_s 也直接传这个枚举，插在中间会串模式 !!
+  Chassis_Control_Type_JUMP_2,            //气弹簧辅助跳跃（与 JUMP_1 完全独立）
 
 };
 
@@ -115,6 +118,44 @@ typedef enum {
     JUMP_DONE                   //上台阶完成，回归正常控制  
 } JumpState_e;
 
+/**
+ * @brief 气弹簧辅助跳跃状态（JUMP_2 专用，与 JumpState_e 完全独立）
+ *
+ * 阶段转移：
+ *   AJ_IDLE   -> AJ_CROUCH  由外部把 Chassis_Control_Type 切成 JUMP_2 触发
+ *   AJ_CROUCH -> AJ_LAUNCH  双腿压到 AJ_L_CROUCH 附近，或超时 AJ_T_CROUCH
+ *   AJ_LAUNCH -> AJ_TUCK    腿伸到 AJ_L_LAUNCH 附近，或超时 AJ_T_LAUNCH(=t1)
+ *   AJ_TUCK   -> AJ_LAND    超时 AJ_T_TUCK(=t2+t3)
+ *   AJ_LAND   -> AJ_RECOVER 腿长稳定在 AJ_L_LAND 附近超过 AJ_T_LAND
+ *   AJ_RECOVER-> AJ_IDLE    无条件，同时把模式交回 UNFLLOW/FOLLOW
+ *
+ * !! 全程不使用 Air_Status / ForceSlove（离地检测现在是关着的），
+ *    飞行判断用独立的 AJ_Fly_Flag，纯计时，不依赖任何测距模块 !!
+ */
+typedef enum {
+    AJ_IDLE = 0,                //待命（由外部切模式进入）
+    AJ_CROUCH,                  //蓄力下蹲：把气弹簧压到最短腿长（弹簧储能）
+    AJ_LAUNCH,                  //爆发伸展：关掉弹簧补偿，弹簧+电机一起推
+    AJ_TUCK,                    //空中收腿：减小转动惯量，为着陆留行程
+    AJ_LAND,                    //着陆缓冲：半蹲腿长吸收冲击
+    AJ_RECOVER,                 //恢复站立，交回正常控制
+} AssistJumpState_e;
+
+struct LESO_X_hat
+{
+  float X;
+  float Vx;
+  float Yaw_Angle;
+  float GyroYaw;
+  float Left_theta;
+  float Left_d_theta;
+  float Right_theta;
+  float Right_d_theta;
+  float Pitch_Angle;
+  float GyroPitch;
+  float d1,d2,d3,d4;
+};
+
 //腿组装成为底盘
 class Class_Balance_Chassis{
   public:
@@ -132,7 +173,7 @@ class Class_Balance_Chassis{
     Class_DR16 DR16;
 
     Class_Referee Referee;
-    Class_DJI_Motor_GM6020 Motor_Yaw;
+    Class_DM_Motor_4310 Motor_Yaw;
 
     Class_Supercap Supercap;
 
@@ -155,6 +196,7 @@ class Class_Balance_Chassis{
     inline float Get_LQR_3();
     inline float Get_LQR_2();
     inline JumpState_e Get_Jump_State();
+    inline AssistJumpState_e Get_Assist_Jump_State();
     inline Enum_Chassis_Control_Type Get_Chassis_Control_Type();
 
     void Set_Target_V(float __Target_Vx);
@@ -166,6 +208,10 @@ class Class_Balance_Chassis{
     void Set_Chassis_Control_Type(Enum_Chassis_Control_Type __Chassis_Control_Type);
     void Set_Jump_Enable_Flag(uint8_t __Jump_Enable_Flag);
     void Reset_Chassis_Stable_Count();
+    void DR16_Control_Chasssis();
+    struct LESO_X_hat LESO_X_hat_Data;
+
+    void LESO_Calc();
 
     void CAN_Chassis_Rx_Gimbal_Callback(uint8_t *Rx_Data);
 
@@ -210,27 +256,88 @@ class Class_Balance_Chassis{
     float X = 0.0f;
     float Vx = 0.0f;
     float Accel_Z = 0.0f, Accel_Z_b = 0.0f;
-    float Pitch_Angle = 0.0f, GyroPitch = 0.0f;             //rad
-    float Roll_Angle = 0.0f, GyroRoll = 0.0f;               //rad
-    float Yaw_Angle = 0.0f, GyroYaw = 0.0f;                 //angle
-
+    float Pitch_Angle = 0.0f, GyroPitch = 0.0f;                  // rad
+    float Roll_Angle = 0.0f, GyroRoll_1 = 0.0f, GyroRoll = 0.0f; // rad
+    float Yaw_Angle = 0.0f, GyroYaw = 0.0f;                      // angle
+    my_kalman GyroRoll_kalman;
+    float LQR_FL, LQR_FR;
+    float average_leg_length, average_leg_dlength, average_target_length;
     float True_Target_Vx = 0.0f;
     volatile float Target_X = 0.0f, Target_Vx = 0.0f;
 
-    volatile float Target_Pitch_Angle = 0.0f, Target_Picth_Omega = 0.0f;      //rad
-    volatile float Target_Length = 0.16f;
+    volatile float Target_Pitch_Angle = 0.0f, Target_Picth_Omega = 0.0f; // rad
+    volatile float Target_Length =0.15;
     volatile float Target_Yaw_Angle = 0.0f;                                   //rad
     volatile float Target_Roll_Angle = 0.0f;
 
     volatile float Spin_Omega = 0.0f;
     volatile float Target_Omega = 0.0f;
-
-    
+float LESO_flag=0;
+    float a=0.5f;
     float Limit_Power = 70.0f;
     float Limit_Power_Kp = 0.3f;
 
     uint8_t Jump_Enable_Flag = 0;
 
+    /* ================= 气弹簧辅助跳跃（JUMP_2）=================
+     * 与 JUMP_1（蹭上台阶）完全独立，JUMP_1 的 jump_state / JUMP_1_FSM /
+     * JUMP_1_Output 一行都没动。
+     *
+     * 气弹簧助力的注入点只有一个：
+     *   aj_gas_k = 1 -> F0 = dLength_out - Gas_Force_Axial()   弹簧对腿长环"透明"
+     *   aj_gas_k = 0 -> 起跳段不再减弹簧项，弹簧等效力(≈1.35*raw)
+     *                   80~137N/腿 全部叠成地面反力          <-- 这就是"辅助"
+     * 只有 AJ_LAUNCH 走"不补偿"路径，其余阶段一律 aj_gas_k = 1。
+     *
+     * 参数全部是成员变量，直接在 Keil 的 watch 窗口里在线调。
+     * ========================================================= */
+    AssistJumpState_e aj_state = AJ_IDLE;   //跳跃状态机当前阶段
+    uint8_t AJ_Fly_Flag       = 0;          //跳跃自己的飞行标志（不用 Air_Status）
+    float   aj_gas_k          = 1.0f;       //气弹簧补偿系数 1=补偿(站立一致) 0=全助力
+    float   aj_launch_ff      = 250.0f;       //★起跳段电机附加前馈[N/腿]，从 0 开始往上加
+    float   aj_theta_tgt      = 0.0f;      //摆腿角保持目标[rad]，进入时按当前值初始化
+
+    //腿长目标[m]（Length_MIN=0.15  Length_MAX=0.32）
+    float   AJ_L_CROUCH       = 0.15f;      //蓄力下蹲
+    float   AJ_L_LAUNCH       = 0.35f;      //起跳伸展（弹簧全伸限位≈0.315，留 15mm 余量）
+    float   AJ_L_TUCK         = 0.15f;      //空中收腿
+    float   AJ_L_LAND         = 0.20f;      //着陆缓冲，不能太大，否则时间对不上，车落地后再伸长腿，姿态不稳
+    float   AJ_L_STAND        = 0.18f;      //恢复站立
+    //腿长变化率[m/s]
+    float   AJ_CROUCH_RATE    = 0.60f;      //蓄力下蹲速率
+    float   AJ_TUCK_RATE      = 10.0f;      //空中收腿速率，必须大一点，收腿快一点
+    //各阶段超时[ms]（ROBOT_TASK_DT=2ms）
+    float   AJ_T_CROUCH       = 400.0f;     //蓄力最长等待，超时强制起跳
+    float   AJ_T_LAUNCH       = 150.0f;     //起跳段时长 = 弹道学 t1，超时进收腿，时间要长一点，给伸腿的时间
+    float   AJ_T_TUCK         = 150.0f;     //空中段时长 = t2+t3，超时进着陆
+    float   AJ_T_LAND         = 120.0f;     //落地稳定判定时间
+    //到位容差[m]
+    float   AJ_CROUCH_TOL     = 0.015f;
+    float   AJ_LAUNCH_TOL     = 0.020f;
+    float   AJ_LAND_TOL       = 0.010f;
+    //限幅 / 增益
+    float   AJ_KD_LAUNCH      = 1.0f;       //起跳段速度阻尼[N/(m/s)]，默认 0=纯弹簧基准
+                                            //腿快顶到机械限位时再往上加(5~15)
+    float   AJ_TP_KP          = 80.0f;      //摆腿角 P
+    float   AJ_TP_KD          = 0.5f;       //摆腿角 D
+
+    float   AJ_ATT_EN         = 1.0f;       //0=关掉姿态环（回到改动前行为）
+    float   AJ_ATT_KP         = 20.0f;      //俯仰 P [N*m/rad]
+    float   AJ_ATT_KD         = 0.0f;       //俯仰 D [N*m/(rad/s)]
+    float   AJ_TP_MAX         = 20.0f;      //Tp 总限幅[N*m]（腿是风筝形四连杆 j12=j22=0.5）
+
+
+    float   AJ_AIRW_EN        = 1.0f;       //空中轮子姿态环总开关
+    float   AJ_AIRW_SIGN      = 1.0f;       //符号，台架验证后确认（反了改 -1.0）
+    float   AJ_AIRW_KP        = 40.0f;      //俯仰 P [N*m/rad]
+    float   AJ_AIRW_KD        = 8.0f;       //俯仰 D [N*m/(rad/s)]
+    float   AJ_AIRW_MAX       = 4.2f;       //单轮限幅[N*m]，和 NormalOutput 一致
+    float   aj_airw_cmd       = 0.0f;       //watch 用：空中轮子姿态环输出
+
+    float   AJ_THETA_W_OFS    = -0.1f;
+    float   AJ_OUT_MAX        = 150.0f;     //跳跃期间 dLength_PID 输出限幅（站立是 100N）
+    float   AJ_F0_LIMIT       = 350.0f;     //跳跃期间 F0 最终限幅[N]
+    uint8_t   AJ_Statous=0;
     TD_HandleTypeDef Target_Vx_Td;
 
     KalmanFilter_t V_EstimateKF;
@@ -250,12 +357,15 @@ class Class_Balance_Chassis{
     void Power_Control_Task(float *__Target_Vx);
     void Reserve_FSM();           //倒地自起状态机
     void JUMP_1_FSM();            //蹭上台阶的状态机
+    void Assist_Jump_FSM();       //气弹簧辅助跳跃状态机（JUMP_2 专用）
 
     void NormalOutput();
     void JUMP_1_Output();
+    void Assist_Jump_Output();    //气弹簧辅助跳跃专用输出（JUMP_2 专用）
     void ReserveOutput();
     void Chassis_Disable();
 
+    void get_Ls(float l_left, float l_right);              //根据当前腿长获取L矩阵
     void Get_Polyfit_K();              //根据当前腿长获取K矩阵
     void V_EstimateKF_Init();
 
@@ -267,6 +377,10 @@ class Class_Balance_Chassis{
     float theta_error;
     float K[4][10];
     float LQR_Out[4];                  //Tr, Tl, WTr, WTl
+
+    float Ls[14][10];
+    float Aed[14][14];
+    float Bed[14][4];
 
     #ifdef UNFLLOW_ENABLE
     CMD_Data_s CMD_Data;
@@ -370,6 +484,11 @@ inline Enum_Chassis_Control_Type Class_Balance_Chassis::Get_Chassis_Control_Type
 inline JumpState_e Class_Balance_Chassis::Get_Jump_State()
 {
   return jump_state;
+}
+
+inline AssistJumpState_e Class_Balance_Chassis::Get_Assist_Jump_State()
+{
+  return aj_state;
 }
 
 #endif

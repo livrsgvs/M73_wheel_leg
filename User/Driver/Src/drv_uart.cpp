@@ -35,6 +35,43 @@ Struct_UART_Manage_Object UART10_Manage_Object = {0};
 
 /* function prototypes -------------------------------------------------------*/
 
+/**
+  * @brief UART5(DBUS 遥控器)接收通道自恢复
+  * @note  出现帧错误/噪声/溢出后 DMA 会停在半途且 RxState 不再回到 READY,
+  *        必须清标志并重新武装接收, 否则 ReceiveToIdle 永远不再产生回调,
+  *        表现就是"遥控器接收机亮灯但一个字节都收不到"。
+  */
+static void UART5_Rx_Recover(void)
+{
+    UART_HandleTypeDef *huart = UART5_Manage_Object.UART_Handler;
+
+    if (huart == NULL)
+    {
+        return;
+    }
+
+    /* 先停掉卡住的接收并复位状态机, 否则重新武装会返回 HAL_BUSY */
+    HAL_UART_AbortReceive(huart);
+    huart->RxState = HAL_UART_STATE_READY;
+
+    /* 清掉帧错误/噪声/溢出/校验标志 */
+    huart->ErrorCode = HAL_UART_ERROR_NONE;
+    __HAL_UART_CLEAR_FLAG(huart, UART_CLEAR_FEF);
+    __HAL_UART_CLEAR_FLAG(huart, UART_CLEAR_NEF);
+    __HAL_UART_CLEAR_FLAG(huart, UART_CLEAR_OREF);
+    __HAL_UART_CLEAR_FLAG(huart, UART_CLEAR_PEF);
+
+    if (UART5_Manage_Object.Rx_Buffer_Length == 0)
+    {
+        return;
+    }
+
+    HAL_UARTEx_ReceiveToIdle_DMA(huart,
+                                 UART5_Manage_Object.Rx_Buffer,
+                                 UART5_Manage_Object.Rx_Buffer_Length * 2);
+    __HAL_DMA_DISABLE_IT(&hdma_uart5_rx, DMA_IT_HT);
+}
+
 static void USART_RxDMA_MultiBufferStart(UART_HandleTypeDef *huart, uint32_t *SrcAddress, uint32_t *DstAddress, uint32_t *SecondMemAddress, uint32_t DataLength){
 
 
@@ -152,15 +189,23 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
     }
     else if (huart->Instance == UART5)
     {
-			  
-        UART5_Manage_Object.Rx_Length = Size;              
-        if( UART5_Manage_Object.Rx_Length<=UART5_Manage_Object.Rx_Buffer_Length)
-            UART5_Manage_Object.Callback_Function(UART5_Manage_Object.Rx_Buffer, Size);
-				HAL_UARTEx_ReceiveToIdle_DMA(huart, UART5_Manage_Object.Rx_Buffer, UART5_Manage_Object.Rx_Buffer_Length*2);
-				__HAL_DMA_DISABLE_IT(&hdma_uart5_rx, DMA_IT_HT);
-//        else
-//        memset( UART5_Manage_Object.Rx_Buffer, 0, UART5_Manage_Object.Rx_Buffer_Length);
-			  
+        UART5_Manage_Object.Rx_Length = Size;
+
+        /* 先把当前帧拷出来, 再立刻重新武装接收, 最后才处理数据。
+           这样收帧和处理数据不会互相抢占窗口, 也避免处理耗时导致下一帧丢失。 */
+        {
+            uint16_t tmp_len = (Size <= UART_BUFFER_SIZE) ? Size : UART_BUFFER_SIZE;
+            uint8_t tmp_buf[UART_BUFFER_SIZE];
+
+            memcpy(tmp_buf, UART5_Manage_Object.Rx_Buffer, tmp_len);
+
+            UART5_Rx_Recover();
+
+            if (tmp_len <= UART5_Manage_Object.Rx_Buffer_Length)
+            {
+                UART5_Manage_Object.Callback_Function(tmp_buf, tmp_len);
+            }
+        }
     }
     else if (huart->Instance == UART7)
     {
@@ -212,10 +257,9 @@ void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart){
 
     }
     if(huart->Instance == UART5){
-        // __HAL_UART_CLEAR_OREFLAG(huart); // 清除ORE错误标志
-
-        // HAL_UARTEx_ReceiveToIdle_DMA(huart, UART5_Manage_Object.Rx_Buffer, UART5_Manage_Object.Rx_Buffer_Length*2);
-		// __HAL_DMA_DISABLE_IT(&hdma_uart5_rx, DMA_IT_HT);
+        /* DBUS 是单线信号, 电机大电流时容易出现帧错误(FE)/噪声(NE)/溢出(ORE),
+           这里必须自恢复, 否则接收通道一次错误就永久死掉。 */
+        UART5_Rx_Recover();
     }
     if(huart->Instance == USART10){
         huart->ErrorCode = 0;     

@@ -27,6 +27,7 @@
 #define CAN_TRANSMIT_TASK_DT  1             //can发送任务周期
 #define CMDProcess_TASK_DT 5                //控制命令处理周期  5ms
 #define EMERGENCY_STOP_TASK_DT 10           //紧急停止任务周期
+#define RANGING_TASK_DT      2              //测距模块更新任务周期  ms
 
 //功率控制相关
 #define POWER_CONTROL 1 //启用功率控制
@@ -35,6 +36,9 @@
 //遥控器选择
 //#define USE_VT13
 #define USE_DR16
+//遥控器摇杆死区：只用在腿长通道(积分量，静态偏置会累积到限位)
+//速度和 yaw 通道不是积分量，仍保持 0
+#define DR16_STICK_DEAD_ZONE 0.05f
 
 /* 兵种/底盘类型选择*/
 #define AGV      //舵轮底盘
@@ -61,32 +65,36 @@
 
 #ifdef BALANCE_CHASSIS
 
-#define Robot_Mg       18.0f        //Kg
-#define Chassis_Width  0.3789        //车宽 m
+#define Robot_Mg       19.8f        //Kg
+#define Chassis_Width  0.19079*2        //车宽 m
 #define Chassis_Half_Width (Chassis_Width / 2.0f)
-#define Wheel_Diameter 0.060f       // 轮子半径，单位为m
+#define Wheel_Diameter 0.061f       // 轮子半径，单位为m
 
 #define JOINT_MAX_TORQUE 35.0f      //关节电机的最大输出力矩，要和上位机对应
 
-// #define UNFLLOW_ENABLE              //单底盘调试状态
+ //#define UNFLLOW_ENABLE              //单底盘调试状态
 
 #ifndef UNFLLOW_ENABLE
 #define NORMAL_CHASSIS
 #endif
 
-#define V_MAX 1.3f
+#define V_MAX 2.5f
 #define V_MAX_2 2.1f
-#define V_MAX_SPIN 0.5f
+#define V_MAX_SPIN 1.5f
 #define Yaw_Angle_Resolution (1.5f / 57.3f)
 #define Length_Angle_Resolution 0.008f
 #define SPIN_OMEGA 8.0f
 #define Acc_Max_1 3.0f
 #define ACC_Max_2 3.0f
 
-#define Reference_Rad (-0.5675f)
+/* Yaw电机安装方向: -1表示DM4310输出轴正方向与原GM6020相反.
+ * 若换回同向安装或上位机改了电机方向, 改回+1. */
+#define YAW_MOTOR_DIR  (-1.0f)
+#define Reference_Rad  -1.28266f
+#define Length_MIN 0.15f
+#define Length_MAX 0.35f
 
-#define Length_MIN 0.16f
-#define Length_MAX 0.37f
+#define RESERVE_L0_LONG     0.20f
 
 #define Length_MIN_SPIN 0.16f
 #define Length_MAX_SPIN 0.23f

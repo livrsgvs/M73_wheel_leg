@@ -12,6 +12,14 @@ void osTaskCreate();                    //整个系统的任务创建
 
 #ifdef __cplusplus
 }
+
+class Class_SDM20;
+class Class_DTS6012M;
+
+extern Class_SDM20 SDM20_1;
+extern Class_SDM20 SDM20_2;
+extern Class_DTS6012M DTS6012M_1;
+extern Class_DTS6012M DTS6012M_2;
 #endif
 
 #endif

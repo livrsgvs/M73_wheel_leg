@@ -899,6 +899,9 @@ void ChassisLine_Change(float theta, uint8_t Init_Cnt)
 	case 3: // Chassis_Control_Type_JUMP_1
 		P_graphic_data = Arc_Draw(0, optype, SCREEN_LENGTH * 0.5 + 632 + x_bias, SCREEN_WIDTH * 0.5 + 184 + y_bias, 0, 360, radius, radius, 15, Cyan, ChassisLineName);
 		break;
+	case 6: // Chassis_Control_Type_JUMP_2  气弹簧辅助跳跃
+		P_graphic_data = Arc_Draw(0, optype, SCREEN_LENGTH * 0.5 + 632 + x_bias, SCREEN_WIDTH * 0.5 + 184 + y_bias, 0, 360, radius, radius, 15, Purple, ChassisLineName);
+		break;
 	case 5:	// Chassis_Control_Type_Reserve
 		P_graphic_data = Arc_Draw(0, optype, SCREEN_LENGTH * 0.5 + 632 + x_bias, SCREEN_WIDTH * 0.5 + 184 + y_bias, 0, 360, radius, radius, 15, Pink, ChassisLineName);
 		break;

@@ -22,7 +22,31 @@ void CanTransmit_TaskFunction(void *Param){
       CAN_Send_Data(hfdcan, Transmit_ID, Transmit_Data, 8);
     }
 
-    vTaskDelay(CAN_TRANSMIT_Dt);
+    //等待下一次发送：Robot_Task算完控制量后会立即通知唤醒（零延时发送）；
+    //若没等到通知则按原1ms周期超时发送，保证达妙MIT报文不会断流
+    ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(CAN_TRANSMIT_Dt));
+  }
+}
+
+/**
+ * @brief 通知所有CanTransmit_TaskFunction任务立即发送一次
+ * @note  由Robot_Task在算完控制量后调用，避免发送任务按自己的相位延时发送
+ */
+void CanTransmit_TaskNotify(void)
+{
+  for (uint8_t i = 0; i < MAX_TRANSMIT_TASK_NUM; i++)
+  {
+    if (CanTransmit_Task[i] == NULL)
+    {
+      continue;
+    }
+
+    if (CanTransmit_Task[i]->TaskHandle == NULL)
+    {
+      continue;
+    }
+
+    xTaskNotifyGive(CanTransmit_Task[i]->TaskHandle);
   }
 }
 

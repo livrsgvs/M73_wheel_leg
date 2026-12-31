@@ -10,6 +10,7 @@ extern TaskHandle_t CMD_TaskHandle;
 extern TaskHandle_t Printf_TaskHandle;
 extern TaskHandle_t Emergency_Stop_TaskHandle;
 extern TaskHandle_t UI_TaskHandle;
+extern TaskHandle_t Ranging_TaskHandle;
 
 void CanTransmit_Task(void *Para);
 void Daemon_Task(void *Para);
@@ -18,6 +19,7 @@ void Robot_Task(void *Para);
 void Printf_Task(void *Para);
 void Emergency_Stop_Task(void *Para);
 void UI_Task(void *Para);
+void Ranging_Task(void *Para);
 
 
 

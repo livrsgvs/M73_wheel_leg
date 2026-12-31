@@ -15,7 +15,7 @@ void UITask(){
   JudgeReceiveData.Leg_Length = (Balance_Chassis.Left_Leg.Get_Length() + Balance_Chassis.Right_Leg.Get_Length()) / 2.0f;
   JudgeReceiveData.Supercap_Voltage = Balance_Chassis.Supercap.Get_Supercap_Proportion(); // 超电压
   JudgeReceiveData.Fric_Status = Balance_Chassis.Fric_Status;
-  JudgeReceiveData.Chassis_Gimbal_Diff = Balance_Chassis.Motor_Yaw.Get_Now_Angle(); // 底盘角度
+  JudgeReceiveData.Chassis_Gimbal_Diff = Balance_Chassis.Motor_Yaw.Get_Now_Angle_Degree(); // 底盘角度, 0~360度
 
   if (Balance_Chassis.Referee_UI_Refresh_Status == Referee_UI_Refresh_Status_ENABLE &&
     Balance_Chassis.Last_Referee_UI_Refresh_Status == Referee_UI_Refresh_Status_DISABLE && Init_Cnt == 0){

@@ -34,6 +34,7 @@ typedef struct
 }CanTransmit_Task_s;
 
 void CanTransmit_TaskCreate();
+void CanTransmit_TaskNotify(void);
 uint8_t CanTransmit_TaskRegister(uint8_t Task_ID, uint16_t Transmit_ID, uint8_t *Transmit_Data, FDCAN_HandleTypeDef *hfdcan);
 
 static void CanTransmit_TaskFunction(void *Param);

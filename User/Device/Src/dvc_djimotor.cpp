@@ -792,7 +792,7 @@ void Class_DJI_Motor_C620::TIM_PID_PeriodElapsedCallback()
     case (DJI_Motor_Control_Method_TORQUE):
     {
         //默认闭环扭矩控制
-        Out = Target_Torque * 16384.0f / ((15.765 * 0.3f * 20.0f)/ 19.2032f);
+        Out = Target_Torque * 16384.0f / ((Gearbox_Rate * 0.3f * 20.0f)/ 19.2032f);
         Math_Constrain(&Out, -16384.0f, 16384.0f);
     }
     break;

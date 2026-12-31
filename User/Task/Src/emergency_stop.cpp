@@ -78,7 +78,7 @@ void Emergency_StopTask()
       //  Left_Motor_Err_Torque_Cnt * EMERGENCY_STOP_TASK_DT > 500 ||
       //  Right_Motor_Err_Torque_Cnt * EMERGENCY_STOP_TASK_DT > 500)
     {
-        Balance_Chassis.Emergency_Stop_Flag = 1;
+     //   Balance_Chassis.Emergency_Stop_Flag = 1;
     }
 
     if(fabs(Balance_Chassis.Get_Roll_Angle()) * 57.3f > 50.0f)  Err_Status |= 0x01;

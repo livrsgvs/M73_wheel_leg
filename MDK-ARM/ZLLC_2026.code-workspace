@@ -7,7 +7,13 @@
     "settings": {
         "files.associations": {
             "freertos.h": "c"
-        }
+        },
+        "python.analysis.extraPaths": [
+            "C:\\Users\\Lenovo\\.kendryte\\k230_canmv_stubs\\0edb9e1ab1c5970e4012f25acc3283aadc27b908"
+        ],
+        "python.analysis.stubPath": "C:\\Users\\Lenovo\\.kendryte\\k230_canmv_pylance\\d486800a4bad2531\\typings",
+        "emberprobe.openocdPath": "c:\\Users\\Lenovo\\AppData\\Roaming\\Code\\User\\globalStorage\\bakesheep.emberprobe\\emberprobe\\openocd\\bin\\openocd.exe",
+        "emberprobe.sampleFrequencyHz": 30
     },
     "extensions": {}
 }
